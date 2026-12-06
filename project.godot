@@ -1,0 +1,67 @@
+; Engine configuration file.
+; 麦浪 —— 山脊上的麦田
+config_version=5
+
+[application]
+
+config/name="MaiLang - 麦浪"
+config/description="山脊上俯瞰风吹麦浪的动画场景"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=2
+textures/default_filters/anisotropic_filtering_level=3
+environment/defaults/default_clear_color=Color(0.55, 0.65, 0.78, 1)
+
+[shader_globals]
+
+g_wind_time={
+"type": "float",
+"value": 0.0
+}
+g_wind_dir={
+"type": "vec2",
+"value": Vector2(0.5, -0.866)
+}
+g_wind_strength={
+"type": "float",
+"value": 1.0
+}
+g_wind_gear={
+"type": "float",
+"value": 1.8
+}
+g_wind_recover={
+"type": "float",
+"value": 2.0
+}
+g_sun_dir={
+"type": "vec3",
+"value": Vector3(0.58, 0.42, 0.7)
+}
+g_cloud={
+"type": "vec4",
+"value": Vector4(0.52, 0.62, 0.0, 0.0)
+}
+g_ripe={
+"type": "float",
+"value": 0.0
+}
+g_out_srgb={
+"type": "float",
+"value": 0.0
+}

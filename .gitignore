@@ -1,0 +1,7 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg
+# 截图/输出
+_shots/
+_out/

@@ -1,0 +1,431 @@
+extends CanvasLayer
+## 设置界面：画质预设、特效开关、风与光、镜头。
+
+signal setting_changed(key: String, value: Variant)
+signal preset_selected(index: int)
+signal camera_selected(mode: String)
+signal quit_requested
+
+const Dial = preload("res://scripts/dial.gd")
+
+const CHECKS := [
+	["shadow", "麦田阴影"],
+	["msaa", "多重采样抗锯齿"],
+	["ssaa", "屏幕抗锯齿"],
+	["ssao", "环境光遮蔽"],
+	["glow", "泛光"],
+	["vfog", "体积雾"],
+	["cloud_shadow", "云影"],
+	["grass", "山脊野草"],
+	["backdrop", "远景（树/河/村）"],
+	["figure", "行走的人物"],
+	["audio", "风声"],
+	["auto", "自动降级"],
+]
+
+var root: Control
+var panel: PanelContainer
+var fps_label: Label
+var toast: Label
+var hint: Label
+var _preset_buttons: Array[Button] = []
+var _checks := {}
+var _cam_buttons := {}
+var _dial: Dial
+var _wind_dir_value: Label
+var _wind_slider: HSlider
+var _gear_slider: HSlider
+var _gear_value: Label
+var _rec_slider: HSlider
+var _rec_value: Label
+var _gain_slider: HSlider
+var _gain_value: Label
+var _sun_slider: HSlider
+var _ripe_slider: HSlider
+var _wind_value: Label
+var _sun_value: Label
+var _ripe_value: Label
+var _scale_slider: HSlider
+var _scale_value: Label
+var _range_slider: HSlider
+var _range_value: Label
+var _pause_check: CheckBox
+var _cruise_check: CheckBox
+var _quit_btn: Button
+var _toast_t := 0.0
+var _hint_t := 0.0
+var _syncing := false
+
+func _style(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0, mx: int = 10, my: int = 6) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(bw)
+	sb.border_color = border
+	sb.content_margin_left = mx
+	sb.content_margin_right = mx
+	sb.content_margin_top = my
+	sb.content_margin_bottom = my
+	return sb
+
+func build(settings: Dictionary, preset_names: Array, forward_plus: bool) -> void:
+	layer = 20
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "SimHei"])
+	var th := Theme.new()
+	th.default_font = font
+	th.default_font_size = 17
+	th.set_color("font_color", "Label", Color(0.94, 0.93, 0.89))
+	th.set_stylebox("normal", "Button", _style(Color(1, 1, 1, 0.07), 7))
+	th.set_stylebox("hover", "Button", _style(Color(1, 1, 1, 0.16), 7))
+	th.set_stylebox("pressed", "Button", _style(Color(0.86, 0.66, 0.26, 0.95), 7))
+	th.set_stylebox("hover_pressed", "Button", _style(Color(0.92, 0.72, 0.30, 0.98), 7))
+	th.set_stylebox("focus", "Button", _style(Color(0, 0, 0, 0), 7))
+	th.set_color("font_color", "Button", Color(0.94, 0.93, 0.89))
+	th.set_color("font_hover_color", "Button", Color(1, 1, 1))
+	th.set_color("font_pressed_color", "Button", Color(0.10, 0.08, 0.04))
+	th.set_color("font_hover_pressed_color", "Button", Color(0.10, 0.08, 0.04))
+	th.set_stylebox("normal", "CheckBox", _style(Color(1, 1, 1, 0.04), 6))
+	th.set_stylebox("hover", "CheckBox", _style(Color(1, 1, 1, 0.10), 6))
+	th.set_stylebox("pressed", "CheckBox", _style(Color(0.86, 0.66, 0.26, 0.20), 6))
+	th.set_stylebox("hover_pressed", "CheckBox", _style(Color(0.86, 0.66, 0.26, 0.30), 6))
+	th.set_color("font_color", "CheckBox", Color(0.92, 0.91, 0.87))
+	th.set_color("font_hover_color", "CheckBox", Color(1, 1, 1))
+	th.set_color("font_pressed_color", "CheckBox", Color(0.98, 0.86, 0.52))
+	th.set_color("font_hover_pressed_color", "CheckBox", Color(0.98, 0.86, 0.52))
+	th.set_color("font_disabled_color", "CheckBox", Color(0.55, 0.55, 0.55))
+
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = th
+	add_child(root)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 22)
+	root.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	panel = PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	panel.custom_minimum_size = Vector2(372, 0)
+	panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.08, 0.80), 14, Color(1.0, 0.85, 0.5, 0.28), 1, 20, 16))
+	row.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 9)
+	panel.add_child(vb)
+
+	# 标题
+	var head := HBoxContainer.new()
+	vb.add_child(head)
+	var title := Label.new()
+	title.text = "麦浪"
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.96, 0.82, 0.46))
+	head.add_child(title)
+	var sub := Label.new()
+	sub.text = "  设置"
+	sub.add_theme_font_size_override("font_size", 16)
+	sub.add_theme_color_override("font_color", Color(0.75, 0.74, 0.70))
+	sub.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(sub)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	fps_label = Label.new()
+	fps_label.text = "-- FPS"
+	fps_label.add_theme_font_size_override("font_size", 15)
+	fps_label.add_theme_color_override("font_color", Color(0.75, 0.80, 0.74))
+	fps_label.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(fps_label)
+	_quit_btn = Button.new()
+	_quit_btn.text = "退出"
+	_quit_btn.focus_mode = Control.FOCUS_NONE
+	_quit_btn.add_theme_font_size_override("font_size", 15)
+	_quit_btn.custom_minimum_size = Vector2(58, 0)
+	_quit_btn.size_flags_vertical = Control.SIZE_SHRINK_END
+	_quit_btn.pressed.connect(func() -> void: quit_requested.emit())
+	head.add_child(_quit_btn)
+
+	# 画质预设
+	vb.add_child(_section("画质预设"))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	vb.add_child(hb)
+	var pg := ButtonGroup.new()
+	for i in preset_names.size():
+		var b := Button.new()
+		b.text = preset_names[i]
+		b.toggle_mode = true
+		b.button_group = pg
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var idx := i
+		b.pressed.connect(func() -> void:
+			if not _syncing:
+				preset_selected.emit(idx))
+		hb.add_child(b)
+		_preset_buttons.append(b)
+
+	# 特效开关
+	vb.add_child(_section("特效"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 2)
+	vb.add_child(grid)
+	for item in CHECKS:
+		var key: String = item[0]
+		var cb := CheckBox.new()
+		cb.text = item[1]
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not forward_plus and (key == "ssao" or key == "vfog" or key == "ssaa" or key == "shadow"):
+			cb.disabled = true
+			cb.tooltip_text = "当前渲染器（Compatibility）不支持该特效"
+		cb.toggled.connect(func(on: bool) -> void:
+			if not _syncing:
+				setting_changed.emit(key, on))
+		grid.add_child(cb)
+		_checks[key] = cb
+
+	# 渲染分辨率
+	var rr := _slider_row("渲染分辨率", "render_scale", 0.5, 1.0, 0.05, "pct")
+	_scale_slider = rr.slider
+	_scale_value = rr.value
+	vb.add_child(rr.row)
+
+	# 实体麦可见距离
+	var dr := _slider_row("麦丛距离", "wheat_range", 8.0, 120.0, 1.0, "m")
+	_range_slider = dr.slider
+	_range_value = dr.value
+	_range_slider.tooltip_text = "实体麦的可见距离：超出该范围的麦田改由冠层色块表现"
+	vb.add_child(dr.row)
+
+	# 风与光
+	vb.add_child(_section("风 · 光 · 麦色"))
+	var wd := HBoxContainer.new()
+	wd.add_theme_constant_override("separation", 10)
+	_dial = Dial.new()
+	_dial.angle_changed.connect(func(deg: float) -> void:
+		if not _syncing:
+			setting_changed.emit("wind_dir", deg))
+	wd.add_child(_dial)
+	var dcol := VBoxContainer.new()
+	dcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dcol.add_theme_constant_override("separation", 3)
+	_wind_dir_value = Label.new()
+	_wind_dir_value.add_theme_font_size_override("font_size", 20)
+	_wind_dir_value.add_theme_color_override("font_color", Color(0.96, 0.82, 0.46))
+	dcol.add_child(_wind_dir_value)
+	var dh := Label.new()
+	dh.text = "风向\n按住圆盘拖拽即可旋转\n0° 为画面上方，顺时针增大"
+	dh.add_theme_font_size_override("font_size", 13)
+	dh.add_theme_color_override("font_color", Color(0.62, 0.62, 0.60))
+	dcol.add_child(dh)
+	wd.add_child(dcol)
+	vb.add_child(wd)
+	var wr := _slider_row("风力", "wind", 0.0, 1.5, 0.01)
+	_wind_slider = wr.slider
+	_wind_value = wr.value
+	vb.add_child(wr.row)
+	var gg := _slider_row("麦浪密度", "wind_gear", 0.6, 3.0, 0.05, "gear")
+	_gear_slider = gg.slider
+	_gear_value = gg.value
+	_gear_slider.tooltip_text = "把整段节奏按倍数压缩：浪更密，倒下与弹起同时变快；1.0 为原始节奏"
+	vb.add_child(gg.row)
+	var rc := _slider_row("麦秆回弹", "wind_recover", 0.5, 3.0, 0.05, "gear")
+	_rec_slider = rc.slider
+	_rec_value = rc.value
+	_rec_slider.tooltip_text = "收窄麦子保持倒伏的时间窗：峰值位置不变，但更晚开始弯、更早完全立起，能及时响应下一波"
+	vb.add_child(rc.row)
+	var gn := _slider_row("脚下刷刷声（只管响度）", "rustle_gain", 0.0, 1.5, 0.05, "gear")
+	_gain_slider = gn.slider
+	_gain_value = gn.value
+	_gain_slider.tooltip_text = "整体响度，按分贝比例缩放：0 为完全关闭近场触发并把循环沙沙压到几乎听不见，1 为基准，1.5 约 +20 dB。触发看 15 m 内最活跃的一点（浪先到远处就先起声），响度按距离加权，由远及近变响"
+	vb.add_child(gn.row)
+	var sr := _slider_row("太阳高度", "sun_elev", 8.0, 50.0, 0.5, "deg")
+	_sun_slider = sr.slider
+	_sun_value = sr.value
+	vb.add_child(sr.row)
+	var pr := _slider_row("麦色", "ripe", 0.0, 1.0, 0.01, "pct")
+	_ripe_slider = pr.slider
+	_ripe_value = pr.value
+	vb.add_child(pr.row)
+	_pause_check = CheckBox.new()
+	_pause_check.text = "暂停风（空格）"
+	_pause_check.focus_mode = Control.FOCUS_NONE
+	_pause_check.toggled.connect(func(on: bool) -> void:
+		if not _syncing:
+			setting_changed.emit("wind_pause", on))
+	vb.add_child(_pause_check)
+
+	# 镜头
+	vb.add_child(_section("镜头"))
+	var cg := GridContainer.new()
+	cg.columns = 3
+	cg.add_theme_constant_override("h_separation", 6)
+	cg.add_theme_constant_override("v_separation", 6)
+	vb.add_child(cg)
+	var cg_group := ButtonGroup.new()
+	for item in [["walk", "山脊漫步"], ["follow", "跟随"], ["low", "麦田低机位"], ["wide", "全景"], ["free", "自由视角"], ["tour", "自动巡演"]]:
+		var b := Button.new()
+		b.text = item[1]
+		b.toggle_mode = true
+		b.button_group = cg_group
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var m: String = item[0]
+		b.pressed.connect(func() -> void:
+			if not _syncing:
+				camera_selected.emit(m))
+		cg.add_child(b)
+		_cam_buttons[m] = b
+	_cruise_check = CheckBox.new()
+	_cruise_check.text = "自动巡航（镜头持续向前推进）"
+	_cruise_check.focus_mode = Control.FOCUS_NONE
+	_cruise_check.toggled.connect(func(on: bool) -> void:
+		if not _syncing:
+			setting_changed.emit("cam_cruise", on))
+	vb.add_child(_cruise_check)
+
+	var foot := Label.new()
+	foot.text = "H 隐藏界面 · 1–5 切换镜头 · F 全屏 · G 切换青麦 / 金黄\nEsc 仅释放鼠标，退出请用右上角「退出」按钮\n巡航关闭：点击画面锁定鼠标转向 · WASD / 方向键移动 · E / Q 升降"
+	foot.add_theme_font_size_override("font_size", 13)
+	foot.add_theme_color_override("font_color", Color(0.62, 0.62, 0.60))
+	vb.add_child(foot)
+
+	# 隐藏界面后的提示
+	hint = Label.new()
+	hint.text = "按 H 打开设置"
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	hint.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	hint.offset_left = -140
+	hint.offset_right = -24
+	hint.offset_top = 20
+	hint.visible = false
+	root.add_child(hint)
+
+	# 顶部提示条
+	toast = Label.new()
+	toast.text = ""
+	toast.add_theme_font_size_override("font_size", 18)
+	toast.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
+	toast.add_theme_stylebox_override("normal", _style(Color(0.05, 0.06, 0.08, 0.78), 10, Color(1.0, 0.85, 0.5, 0.3), 1, 18, 8))
+	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast.offset_top = 26
+	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.modulate.a = 0.0
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toast)
+
+	sync(settings, "")
+
+func _section(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color(0.86, 0.72, 0.42))
+	return l
+
+func _slider_row(label: String, key: String, lo: float, hi: float, step: float, fmt: String = "f2") -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size = Vector2(72, 0)
+	row.add_child(l)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.focus_mode = Control.FOCUS_NONE
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(s)
+	var v := Label.new()
+	v.custom_minimum_size = Vector2(52, 0)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(v)
+	s.value_changed.connect(func(val: float) -> void:
+		v.text = _fmt_value(fmt, val)
+		if not _syncing:
+			setting_changed.emit(key, val))
+	return {"row": row, "slider": s, "value": v}
+
+func _fmt_value(fmt: String, val: float) -> String:
+	match fmt:
+		"deg":
+			return "%d°" % int(round(val))
+		"pct":
+			return "%d%%" % int(round(val * 100.0))
+		"m":
+			return "%d m" % int(round(val))
+		"gear":
+			return "\u00d7%.2f" % val
+	return "%.2f" % val
+
+## 用设置同步控件状态（不触发信号）
+func sync(settings: Dictionary, cam_mode: String) -> void:
+	_syncing = true
+	for i in _preset_buttons.size():
+		_preset_buttons[i].button_pressed = (i == int(settings.preset))
+	for key in _checks:
+		(_checks[key] as CheckBox).button_pressed = bool(settings.get(key, false))
+	_dial.set_angle(float(settings.get("wind_dir", 30.0)), true)
+	_wind_dir_value.text = "%d°" % int(round(float(settings.get("wind_dir", 30.0))))
+	_wind_slider.value = settings.wind
+	_wind_value.text = "%.2f" % settings.wind
+	_gear_slider.value = float(settings.get("wind_gear", 1.8))
+	_gear_value.text = "\u00d7%.2f" % float(settings.get("wind_gear", 1.8))
+	_rec_slider.value = float(settings.get("wind_recover", 2.0))
+	_rec_value.text = "\u00d7%.2f" % float(settings.get("wind_recover", 2.0))
+	_gain_slider.value = float(settings.get("rustle_gain", 1.0))
+	_gain_value.text = "\u00d7%.2f" % float(settings.get("rustle_gain", 1.0))
+	_sun_slider.value = settings.sun_elev
+	_sun_value.text = "%d°" % int(round(settings.sun_elev))
+	_ripe_slider.value = float(settings.get("ripe", 0.0))
+	_ripe_value.text = _fmt_value("pct", float(settings.get("ripe", 0.0)))
+	_scale_slider.value = settings.render_scale
+	_scale_value.text = "%d%%" % int(round(float(settings.render_scale) * 100.0))
+	var wr := clampf(float(settings.get("wheat_range", 36.0)), 8.0, 120.0)
+	_range_slider.value = wr
+	_range_value.text = "%d m" % int(round(wr))
+	_pause_check.button_pressed = settings.wind_pause
+	_cruise_check.button_pressed = bool(settings.get("cam_cruise", false))
+	var sel := "tour" if cam_mode == "tour" else cam_mode
+	for m in _cam_buttons:
+		(_cam_buttons[m] as Button).button_pressed = (m == sel)
+	_syncing = false
+
+func toggle() -> void:
+	panel.visible = not panel.visible
+	hint.visible = not panel.visible
+	_hint_t = 6.0
+	hint.modulate.a = 1.0
+
+func set_fps(fps: float) -> void:
+	fps_label.text = "%d FPS" % int(round(fps))
+
+func show_toast(text: String) -> void:
+	toast.text = text
+	_toast_t = 3.5
+	toast.modulate.a = 1.0
+
+func _process(delta: float) -> void:
+	if _toast_t > 0.0:
+		_toast_t -= delta
+		toast.modulate.a = clampf(_toast_t / 0.6, 0.0, 1.0)
+	if hint.visible and _hint_t > 0.0:
+		_hint_t -= delta
+		hint.modulate.a = clampf(0.35 + _hint_t / 6.0 * 0.65, 0.35, 1.0)
