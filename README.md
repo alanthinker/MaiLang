@@ -12,7 +12,7 @@
 
 ## 下载运行
 
-[![Release](https://img.shields.io/github/v/release/alanthinker/MaiLang)](https://github.com/alanthinker/MaiLang/releases/latest)
+[![Release](https://img.shields.io/github/v/release/alanthinker/MaiLang)](https://github.com/alanthinker/MaiLang/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 - 到 [Releases](https://github.com/alanthinker/MaiLang/releases) 下载 `MaiLang-windows-x86_64.zip`，解压后双击 `MaiLang.exe`。
 - 单文件导出：资源包已内嵌在 exe 末尾，无需安装运行库，不需要额外数据目录，可放在任意文件夹运行。
@@ -50,4 +50,4 @@
 
 ## 许可
 
-本仓库尚未声明许可证。
+MIT，2026 © alanthinker。代码、着色器、场景与程序化生成的音频素材一并按 MIT 授权，可自由使用、修改、分发，包括用于商业目的，只需保留版权与许可声明。完整条款见 [LICENSE](LICENSE)。
